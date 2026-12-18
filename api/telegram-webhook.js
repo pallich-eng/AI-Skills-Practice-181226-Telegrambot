@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { formatExtras, generateExtras } from '../server/ai.js';
 import { findPreset, formatForecast, geocode, getForecast, escapeHtml } from '../server/weather.js';
 
 // Сюди Telegram надсилає кожне повідомлення, яке люди пишуть боту (вебхук, див. README).
@@ -62,6 +63,16 @@ async function telegram(method, payload) {
 const say = (chatId, text) =>
   telegram('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: KEYBOARD, link_preview_options: { is_disabled: true } });
 
+// Порада, побажання й передбачення від ШІ. Якщо ШІ не відповів, прогноз однаково надсилаємо.
+async function extrasFor(city, forecast) {
+  try {
+    return formatExtras(await generateExtras(city, forecast));
+  } catch (error) {
+    console.error('AI error:', error.message);
+    return '';
+  }
+}
+
 // Повертає текст відповіді на повідомлення (окремо, щоб легко тестувати).
 export async function answer(text) {
   const input = (text ?? '').trim();
@@ -76,7 +87,8 @@ export async function answer(text) {
     if (!city) {
       return `🤷 Не знайшов місто «${escapeHtml(input)}». Перевірте назву або спробуйте англійською.`;
     }
-    return formatForecast(city, await getForecast(city));
+    const forecast = await getForecast(city);
+    return formatForecast(city, forecast) + (await extrasFor(city, forecast));
   } catch (error) {
     console.error('Weather error:', error.message);
     return '⚠️ Сервіс погоди зараз не відповідає. Спробуйте ще раз за хвилину.';
