@@ -132,3 +132,14 @@ test('Kilo: автомодель і короткі роздуми', async () => 
   assert.equal(body.reasoning.effort, 'low');
   assert.equal(extras.advice, 'a');
 });
+
+test('ШІ: текст без JSON показуємо як є, порожня відповідь — помилка з поясненням', async () => {
+  const { generateExtras } = await import('../server/ai.js');
+  process.env.AI_API_KEY = 'k';
+  globalThis.fetch = async () => Response.json({ choices: [{ message: { content: '<think>хм</think>Вдягни шапку і гарного дня!' } }] });
+  assert.equal((await generateExtras({ name: 'Київ' }, forecast)).wish, 'Вдягни шапку і гарного дня!');
+  globalThis.fetch = async () => Response.json({ model: 'm', choices: [{ finish_reason: 'length', message: { content: '' } }] });
+  const error = await generateExtras({ name: 'Київ' }, forecast).catch((e) => e);
+  delete process.env.AI_API_KEY;
+  assert.match(error.message, /no usable text.*finish=length/);
+});
