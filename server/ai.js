@@ -2,7 +2,7 @@
 // Працює з будь-яким OpenAI-сумісним API. За замовчуванням — Google Gemini (є безкоштовний рівень).
 //   AI_API_KEY   — ключ (для Gemini: https://aistudio.google.com/apikey)
 //   AI_BASE_URL  — необов'язково, за замовчуванням Gemini; Kilo: https://api.kilo.ai/api/gateway
-//   AI_MODEL     — необов'язково, за замовчуванням gemini-3.8-flash
+//   AI_MODEL     — необов'язково: для Kilo за замовчуванням kilo-auto/free, інакше gemini-3.8-flash
 
 import { describe, escapeHtml } from './weather.js';
 
@@ -44,7 +44,8 @@ export async function generateExtras(city, data, { random = Math.random } = {}) 
   const base = (process.env.AI_BASE_URL || DEFAULT_BASE_URL).replace(/\/?$/, '/');
   const theme = THEMES[Math.floor(random() * THEMES.length)];
   const body = {
-    model: process.env.AI_MODEL || DEFAULT_MODEL,
+    // Модель не задана: для Kilo — автовибір безкоштовної моделі, інакше Gemini.
+    model: process.env.AI_MODEL || (base.includes('kilo.ai') ? 'kilo-auto/free' : DEFAULT_MODEL),
     temperature: 1.1,
     messages: [
       { role: 'system', content: SYSTEM },
