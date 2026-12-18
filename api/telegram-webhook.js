@@ -23,6 +23,15 @@ const WELCOME = [
 
 const ASK_CITY = '✍️ Напишіть назву міста українською або англійською, наприклад <i>Чернівці</i>, <i>Constanța</i> чи <i>Doha</i>.';
 
+// Привітання, які не треба шукати як назву міста (є, наприклад, село Hello у Буркіна-Фасо).
+const GREETINGS = new Set([
+  'hello', 'hi', 'hey', 'good morning', 'good evening', 'start', 'help', 'menu',
+  'привіт', 'привiт', 'вітаю', 'добрий день', 'доброго дня', 'добрий вечір', 'доброго ранку', 'меню', 'старт',
+  'привет', 'здравствуйте', 'добрый день', 'добрый вечер', 'доброе утро',
+  'salut', 'buna', 'bună', 'buna ziua', 'bună ziua',
+]);
+const isGreeting = (text) => GREETINGS.has(text.toLowerCase().replace(/[!.,?)\s]+$/u, '').trim());
+
 function secretOk(request) {
   const expected = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (!expected) return true; // без секрету працює, але краще задати (див. README)
@@ -59,7 +68,7 @@ export async function answer(text) {
   if (!input) return ASK_CITY;
   if (input.startsWith('/start') || input.startsWith('/help')) return WELCOME;
   if (input === MY_CITY || input.toLowerCase() === 'моє місто') return ASK_CITY;
-  if (input.startsWith('/')) return WELCOME;
+  if (input.startsWith('/') || isGreeting(input)) return WELCOME;
   if (input.length > 100) return '🤔 Задовга назва. Напишіть лише назву міста.';
 
   try {

@@ -63,6 +63,7 @@ test('/start і «Моє місто» відповідають без запит
   globalThis.fetch = async () => { throw new Error('не мав викликатися'); };
   assert.match(await answer('/start'), /Привіт/);
   assert.match(await answer(MY_CITY), /Напишіть назву міста/);
+  for (const hi of ['Hello', 'hi!', 'Привіт', 'привет', 'Bună ziua']) assert.match(await answer(hi), /Привіт/, hi);
 });
 
 test('довільне місто: геокодинг, потім прогноз', async () => {
