@@ -63,6 +63,7 @@ test('/start і «Моє місто» відповідають без запит
   globalThis.fetch = async () => { throw new Error('не мав викликатися'); };
   assert.match(await answer('/start'), /Привіт/);
   assert.match(await answer(MY_CITY), /Напишіть назву міста/);
+  for (const hi of ['Hello', 'hi!', 'Привіт', 'привет', 'Bună ziua']) assert.match(await answer(hi), /Привіт/, hi);
 });
 
 test('довільне місто: геокодинг, потім прогноз', async () => {
@@ -86,4 +87,33 @@ test('невідоме місто і збій сервісу', async () => {
   assert.match(await answer('Ааааббб'), /Не знайшов/);
   globalThis.fetch = async () => new Response('', { status: 500 });
   assert.match(await answer('Ааааббб'), /не відповідає/);
+});
+
+test('ШІ: порада, побажання й передбачення додаються до прогнозу', async () => {
+  const { parseExtras, formatExtras } = await import('../server/ai.js');
+  assert.deepEqual(parseExtras('```json\n{"advice":"Вдягни шапку","wish":"Гарного дня!","prediction":"Тебе чекає кава"}\n```'),
+    { advice: 'Вдягни шапку', wish: 'Гарного дня!', prediction: 'Тебе чекає кава' });
+  assert.equal(parseExtras('не JSON'), null);
+  assert.match(formatExtras({ advice: 'a<b', wish: '', prediction: 'c' }), /Порада:<\/b> a&lt;b\n🔮/);
+
+  process.env.AI_API_KEY = 'test';
+  let aiBody;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('chat/completions')) {
+      aiBody = JSON.parse(init.body);
+      return Response.json({ choices: [{ message: { content: '{"advice":"Вдягни шапку","wish":"Ти чудовий!","prediction":"Сьогодні пощастить"}' } }] });
+    }
+    return Response.json(forecast);
+  };
+  const text = await answer('Київ');
+  delete process.env.AI_API_KEY;
+  assert.ok(text.includes('Завтра') && text.includes('Вдягни шапку') && text.includes('Ти чудовий!') && text.includes('Сьогодні пощастить'));
+  assert.ok(aiBody.messages[1].content.includes('Київ'));
+
+  // ШІ впав — прогноз однаково приходить
+  process.env.AI_API_KEY = 'test';
+  globalThis.fetch = async (url) => (String(url).includes('chat/completions') ? new Response('', { status: 429 }) : Response.json(forecast));
+  const fallback = await answer('Київ');
+  delete process.env.AI_API_KEY;
+  assert.ok(fallback.includes('Завтра') && !fallback.includes('Порада'));
 });

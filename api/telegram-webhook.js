@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { formatExtras, generateExtras } from '../server/ai.js';
 import { findPreset, formatForecast, geocode, getForecast, escapeHtml } from '../server/weather.js';
 
 // Сюди Telegram надсилає кожне повідомлення, яке люди пишуть боту (вебхук, див. README).
@@ -22,6 +23,15 @@ const WELCOME = [
 ].join('\n');
 
 const ASK_CITY = '✍️ Напишіть назву міста українською або англійською, наприклад <i>Чернівці</i>, <i>Constanța</i> чи <i>Doha</i>.';
+
+// Привітання, які не треба шукати як назву міста (є, наприклад, село Hello у Буркіна-Фасо).
+const GREETINGS = new Set([
+  'hello', 'hi', 'hey', 'good morning', 'good evening', 'start', 'help', 'menu',
+  'привіт', 'привiт', 'вітаю', 'добрий день', 'доброго дня', 'добрий вечір', 'доброго ранку', 'меню', 'старт',
+  'привет', 'здравствуйте', 'добрый день', 'добрый вечер', 'доброе утро',
+  'salut', 'buna', 'bună', 'buna ziua', 'bună ziua',
+]);
+const isGreeting = (text) => GREETINGS.has(text.toLowerCase().replace(/[!.,?)\s]+$/u, '').trim());
 
 function secretOk(request) {
   const expected = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -53,13 +63,23 @@ async function telegram(method, payload) {
 const say = (chatId, text) =>
   telegram('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: KEYBOARD, link_preview_options: { is_disabled: true } });
 
+// Порада, побажання й передбачення від ШІ. Якщо ШІ не відповів, прогноз однаково надсилаємо.
+async function extrasFor(city, forecast) {
+  try {
+    return formatExtras(await generateExtras(city, forecast));
+  } catch (error) {
+    console.error('AI error:', error.message);
+    return '';
+  }
+}
+
 // Повертає текст відповіді на повідомлення (окремо, щоб легко тестувати).
 export async function answer(text) {
   const input = (text ?? '').trim();
   if (!input) return ASK_CITY;
   if (input.startsWith('/start') || input.startsWith('/help')) return WELCOME;
   if (input === MY_CITY || input.toLowerCase() === 'моє місто') return ASK_CITY;
-  if (input.startsWith('/')) return WELCOME;
+  if (input.startsWith('/') || isGreeting(input)) return WELCOME;
   if (input.length > 100) return '🤔 Задовга назва. Напишіть лише назву міста.';
 
   try {
@@ -67,7 +87,8 @@ export async function answer(text) {
     if (!city) {
       return `🤷 Не знайшов місто «${escapeHtml(input)}». Перевірте назву або спробуйте англійською.`;
     }
-    return formatForecast(city, await getForecast(city));
+    const forecast = await getForecast(city);
+    return formatForecast(city, forecast) + (await extrasFor(city, forecast));
   } catch (error) {
     console.error('Weather error:', error.message);
     return '⚠️ Сервіс погоди зараз не відповідає. Спробуйте ще раз за хвилину.';
