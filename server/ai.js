@@ -60,10 +60,12 @@ export async function generateExtras(city, data, { random = Math.random } = {}) 
   } else {
     // Kilo / OpenRouter: просимо думати якомога менше, бо безкоштовні моделі й так повільні.
     // Сервіси, що не знають цього поля, його ігнорують.
+    // Ліміт із запасом: модель, що «думає», витрачає на це частину токенів.
     body.reasoning = { effort: 'low', exclude: true };
-    body.max_tokens = 700;
+    body.max_tokens = 4000;
   }
 
+  const started = Date.now();
   const response = await fetch(`${base}chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.AI_API_KEY}` },
@@ -75,7 +77,18 @@ export async function generateExtras(city, data, { random = Math.random } = {}) 
     throw new Error(`AI HTTP ${response.status}: ${err.error?.message || err[0]?.error?.message || 'no details'}`);
   }
   const json = await response.json();
-  return parseExtras(json.choices?.[0]?.message?.content);
+  const choice = json.choices?.[0];
+  const content = choice?.message?.content;
+  const text = String(content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  // Модель не дала JSON, але написала текст — показуємо його як є, ніж нічого.
+  const extras = parseExtras(text) ?? (text && !text.startsWith('{') ? { advice: '', wish: text.slice(0, 900), prediction: '' } : null);
+  const info = `model=${json.model ?? body.model}, ${Date.now() - started} ms, finish=${choice?.finish_reason ?? '?'}`;
+  if (!extras) {
+    // Без цього запису «порожня» відповідь ШІ не видна в логах Vercel.
+    throw new Error(`AI returned no usable text (${info}): ${JSON.stringify(content ?? json.error ?? null).slice(0, 300)}`);
+  }
+  console.log(`AI ok (${info})`);
+  return extras;
 }
 
 // Модель інколи обгортає JSON у ```json ... ```, тому дістаємо перший {...}.
