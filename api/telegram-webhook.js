@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
-import { formatExtras, generateExtras } from '../server/ai.js';
+import { waitUntil } from '@vercel/functions';
+import { aiConfigured, formatExtras, generateExtras } from '../server/ai.js';
 import { findPreset, formatForecast, geocode, getForecast, escapeHtml } from '../server/weather.js';
 
 // Сюди Telegram надсилає кожне повідомлення, яке люди пишуть боту (вебхук, див. README).
@@ -63,36 +64,53 @@ async function telegram(method, payload) {
 const say = (chatId, text) =>
   telegram('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: KEYBOARD, link_preview_options: { is_disabled: true } });
 
-// Порада, побажання й передбачення від ШІ. Якщо ШІ не відповів, прогноз однаково надсилаємо.
+// Порада, побажання й передбачення від ШІ. Якщо ШІ не відповів, прогноз однаково вже надіслано.
 async function extrasFor(city, forecast) {
   try {
-    return formatExtras(await generateExtras(city, forecast));
+    return formatExtras(await generateExtras(city, forecast)).trim();
   } catch (error) {
     console.error('AI error:', error.message);
     return '';
   }
 }
 
-// Повертає текст відповіді на повідомлення (окремо, щоб легко тестувати).
-export async function answer(text) {
+// Відповідь на повідомлення: text — одразу, followUp — текст від ШІ, який може прийти пізніше.
+export async function reply(text) {
   const input = (text ?? '').trim();
-  if (!input) return ASK_CITY;
-  if (input.startsWith('/start') || input.startsWith('/help')) return WELCOME;
-  if (input === MY_CITY || input.toLowerCase() === 'моє місто') return ASK_CITY;
-  if (input.startsWith('/') || isGreeting(input)) return WELCOME;
-  if (input.length > 100) return '🤔 Задовга назва. Напишіть лише назву міста.';
+  const only = (t) => ({ text: t, followUp: null });
+  if (!input) return only(ASK_CITY);
+  if (input.startsWith('/start') || input.startsWith('/help')) return only(WELCOME);
+  if (input === MY_CITY || input.toLowerCase() === 'моє місто') return only(ASK_CITY);
+  if (input.startsWith('/') || isGreeting(input)) return only(WELCOME);
+  if (input.length > 100) return only('🤔 Задовга назва. Напишіть лише назву міста.');
 
   try {
     const city = findPreset(input) ?? (await geocode(input));
-    if (!city) {
-      return `🤷 Не знайшов місто «${escapeHtml(input)}». Перевірте назву або спробуйте англійською.`;
-    }
+    if (!city) return only(`🤷 Не знайшов місто «${escapeHtml(input)}». Перевірте назву або спробуйте англійською.`);
     const forecast = await getForecast(city);
-    return formatForecast(city, forecast) + (await extrasFor(city, forecast));
+    return { text: formatForecast(city, forecast), followUp: aiConfigured() ? () => extrasFor(city, forecast) : null };
   } catch (error) {
     console.error('Weather error:', error.message);
-    return '⚠️ Сервіс погоди зараз не відповідає. Спробуйте ще раз за хвилину.';
+    return only('⚠️ Сервіс погоди зараз не відповідає. Спробуйте ще раз за хвилину.');
   }
+}
+
+// Увесь текст разом (для тестів).
+export async function answer(text) {
+  const { text: main, followUp } = await reply(text);
+  const extra = followUp ? await followUp() : '';
+  return extra ? `${main}\n\n${extra}` : main;
+}
+
+async function handle(chatId, text) {
+  await telegram('sendChatAction', { chat_id: chatId, action: 'typing' });
+  const { text: main, followUp } = await reply(text);
+  await say(chatId, main);
+  if (!followUp) return;
+  // Прогноз уже в чаті; поки ШІ пише побажання, показуємо «друкує…».
+  await telegram('sendChatAction', { chat_id: chatId, action: 'typing' });
+  const extra = await followUp();
+  if (extra) await say(chatId, extra);
 }
 
 export async function POST(request) {
@@ -105,13 +123,9 @@ export async function POST(request) {
     return new Response('ok'); // Telegram не має повторювати зіпсований запит
   }
 
-  const message = update.message;
-  const chatId = message?.chat?.id;
-  if (chatId) {
-    await telegram('sendChatAction', { chat_id: chatId, action: 'typing' });
-    await say(chatId, await answer(message.text));
-  }
-
-  // Завжди 200, інакше Telegram повторюватиме те саме повідомлення.
+  const chatId = update.message?.chat?.id;
+  // Telegram одразу отримує «ok», а робота триває у фоні:
+  // інакше, чекаючи на повільний ШІ, Telegram міг би надіслати те саме повідомлення вдруге.
+  if (chatId) waitUntil(handle(chatId, update.message.text).catch((e) => console.error('Handle error:', e.message)));
   return new Response('ok');
 }

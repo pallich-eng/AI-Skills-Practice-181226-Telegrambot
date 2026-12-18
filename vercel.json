@@ -3,7 +3,16 @@
   "framework": "vite",
   "functions": {
     "api/queues/telegram.js": {
-      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "orders", "maxConcurrency": 1 }]
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "orders",
+          "maxConcurrency": 1
+        }
+      ]
+    },
+    "api/telegram-webhook.js": {
+      "maxDuration": 90
     }
   }
 }

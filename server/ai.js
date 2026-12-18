@@ -57,13 +57,18 @@ export async function generateExtras(city, data, { random = Math.random } = {}) 
   if (base.includes('googleapis.com')) {
     body.response_format = { type: 'json_object' };
     body.reasoning_effort = 'low'; // Gemini 3 «думає» перед відповіддю; low — швидше
+  } else {
+    // Kilo / OpenRouter: просимо думати якомога менше, бо безкоштовні моделі й так повільні.
+    // Сервіси, що не знають цього поля, його ігнорують.
+    body.reasoning = { effort: 'low', exclude: true };
+    body.max_tokens = 700;
   }
 
   const response = await fetch(`${base}chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.AI_API_KEY}` },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(Number(process.env.AI_TIMEOUT_MS) || 55000),
   });
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));

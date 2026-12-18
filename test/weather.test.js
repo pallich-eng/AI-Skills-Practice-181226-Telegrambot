@@ -107,6 +107,7 @@ test('ШІ: порада, побажання й передбачення дод�
   };
   const text = await answer('Київ');
   delete process.env.AI_API_KEY;
+  assert.equal(aiBody.model, 'gemini-3.8-flash');
   assert.ok(text.includes('Завтра') && text.includes('Вдягни шапку') && text.includes('Ти чудовий!') && text.includes('Сьогодні пощастить'));
   assert.ok(aiBody.messages[1].content.includes('Київ'));
 
@@ -116,4 +117,18 @@ test('ШІ: порада, побажання й передбачення дод�
   const fallback = await answer('Київ');
   delete process.env.AI_API_KEY;
   assert.ok(fallback.includes('Завтра') && !fallback.includes('Порада'));
+});
+
+test('Kilo: автомодель і короткі роздуми', async () => {
+  const { generateExtras } = await import('../server/ai.js');
+  process.env.AI_API_KEY = 'k';
+  process.env.AI_BASE_URL = 'https://api.kilo.ai/api/gateway';
+  let url, body;
+  globalThis.fetch = async (u, init) => { url = String(u); body = JSON.parse(init.body); return Response.json({ choices: [{ message: { content: '{"advice":"a"}' } }] }); };
+  const extras = await generateExtras({ name: 'Київ' }, forecast);
+  delete process.env.AI_API_KEY; delete process.env.AI_BASE_URL;
+  assert.equal(url, 'https://api.kilo.ai/api/gateway/chat/completions');
+  assert.equal(body.model, 'kilo-auto/free');
+  assert.equal(body.reasoning.effort, 'low');
+  assert.equal(extras.advice, 'a');
 });
