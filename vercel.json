@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "functions": {
+    "api/queues/telegram.js": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "orders", "maxConcurrency": 1 }]
+    }
+  }
+}

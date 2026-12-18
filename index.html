@@ -5,129 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Чебуреки на замовлення</title>
 <meta name="description" content="Гарячі чебуреки на замовлення. Залиште заявку, і ми з вами зв'яжемося.">
-<style>
-  :root { --bg: #f6c445; --ink: #2b1a12; --accent: #b3261e; --paper: #fffdf7; }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.5 system-ui, sans-serif; }
-  header, section { max-width: 640px; margin: 0 auto; padding: 48px 20px; }
-  header svg { display: block; width: min(100%, 380px); margin-bottom: 24px; }
-  h1 { margin: 0 0 16px; font-size: clamp(44px, 12vw, 84px); line-height: 1; letter-spacing: -.03em; }
-  h2 { margin: 0 0 8px; font-size: 32px; line-height: 1.2; }
-  p { margin: 0 0 24px; }
-  .button, button { display: inline-block; padding: 14px 28px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
-  button:disabled { opacity: .6; cursor: wait; }
-  .order { background: var(--paper); }
-  label { display: block; margin-bottom: 4px; font-weight: 600; }
-  input, textarea { width: 100%; padding: 12px; border: 2px solid #8a7768; border-radius: 8px; background: #fff; color: inherit; font: inherit; }
-  textarea { min-height: 120px; resize: vertical; }
-  [aria-invalid="true"] { border-color: var(--accent); }
-  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-  .field { margin-bottom: 20px; }
-  .error { min-height: 0; color: var(--accent); font-size: 16px; }
-  #status { margin: 16px 0 0; font-weight: 600; }
-  #status.fail { color: var(--accent); }
-  #status.ok { color: #1c6b34; }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-</style>
+<meta name="theme-color" content="#f6c445">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="uk_UA">
+<meta property="og:url" content="https://ai-skills-practice-181226-telegramb.vercel.app/">
+<meta property="og:title" content="Чебуреки на замовлення">
+<meta property="og:description" content="Гарячі чебуреки на замовлення. Залиште заявку, і ми з вами зв'яжемося.">
+<meta property="og:image" content="https://ai-skills-practice-181226-telegramb.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Гарячий чебурек">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
-<header>
-  <svg viewBox="0 0 380 200" aria-hidden="true">
-    <path d="M14 180A176 160 0 0 1 366 180Z" fill="#d9822b" stroke="#8f4a14" stroke-width="12" stroke-linejoin="round" stroke-dasharray="16 5"/>
-    <path d="M52 166A138 120 0 0 1 328 166Z" fill="#e9a043"/>
-    <g fill="#b9651d"><circle cx="140" cy="110" r="10"/><circle cx="212" cy="84" r="7"/><circle cx="256" cy="130" r="12"/><circle cx="180" cy="140" r="6"/><circle cx="96" cy="146" r="6"/></g>
-  </svg>
-  <h1>Чебуреки</h1>
-  <p>Гарячі, хрусткі, на замовлення. Напишіть, скільки і яких вам треба, а ми зв'яжемося з вами й усе уточнимо.</p>
-  <a class="button" href="#order">Замовити</a>
-</header>
-
-<main class="order">
-  <section id="order">
-    <h2>Ваше замовлення</h2>
-    <p>Вкажіть телефон або пошту, достатньо чогось одного.</p>
-    <form id="form" novalidate>
-      <div class="field">
-        <label for="name">Ім'я</label>
-        <input id="name" name="name" autocomplete="name" maxlength="100" aria-describedby="name-error">
-        <div class="error" id="name-error"></div>
-      </div>
-      <div class="field">
-        <label for="phone">Телефон</label>
-        <input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="+380 XX XXX XX XX" aria-describedby="phone-error">
-        <div class="error" id="phone-error"></div>
-      </div>
-      <div class="field">
-        <label for="email">Пошта</label>
-        <input id="email" name="email" type="email" autocomplete="email" maxlength="200" aria-describedby="email-error">
-        <div class="error" id="email-error"></div>
-      </div>
-      <div class="field">
-        <label for="details">Що бажаєте замовити</label>
-        <textarea id="details" name="details" maxlength="2000" aria-describedby="details-error"></textarea>
-        <div class="error" id="details-error"></div>
-      </div>
-      <button>Відправити замовлення</button>
-      <p id="status" role="status"></p>
-    </form>
-  </section>
-</main>
-
-<script type="module">
-  import { validate } from './validate.js';
-
-  const form = document.getElementById('form');
-  const button = form.querySelector('button');
-  const status = document.getElementById('status');
-  let submitted = false;
-
-  const values = () => Object.fromEntries(new FormData(form));
-
-  function showErrors(errors) {
-    for (const name of ['name', 'phone', 'email', 'details']) {
-      document.getElementById(`${name}-error`).textContent = errors[name] || '';
-      form.elements[name].setAttribute('aria-invalid', String(Boolean(errors[name])));
-    }
-  }
-
-  function setStatus(text, type = '') {
-    status.textContent = text;
-    status.className = type;
-  }
-
-  form.addEventListener('input', () => {
-    if (submitted) showErrors(validate(values()));
-  });
-
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    submitted = true;
-    setStatus('');
-    const data = values();
-    const errors = validate(data);
-    showErrors(errors);
-    const firstError = Object.keys(errors)[0];
-    if (firstError) return form.elements[firstError].focus();
-
-    button.disabled = true;
-    setStatus('Відправляємо…');
-    try {
-      const response = await fetch('/api/order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      form.reset();
-      submitted = false;
-      setStatus("Дякуємо! Замовлення отримано, ми скоро з вами зв'яжемося.", 'ok');
-    } catch {
-      setStatus('Не вдалося відправити замовлення. Спробуйте ще раз трохи пізніше.', 'fail');
-    } finally {
-      button.disabled = false;
-    }
-  });
-</script>
+<div id="root"></div>
+<noscript>Щоб зробити замовлення, увімкніть JavaScript у браузері.</noscript>
+<script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

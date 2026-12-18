@@ -1,49 +1,59 @@
-import { clean, validate } from '../validate.js';
+import { checkBotId } from 'botid/server';
+import { send } from '@vercel/queue';
+import { clean, validate } from '../shared/validate.js';
+import { orderKey } from '../server/dedupe.js';
+import { isRateLimited } from '../server/rate-limit.js';
+import { sendToTelegram, telegramConfigured } from '../server/telegram.js';
+
+const reply = (status, body) => Response.json(body, { status });
+
+async function isBot() {
+  try {
+    return (await checkBotId()).isBot;
+  } catch (error) {
+    // Якщо сама перевірка недоступна, краще прийняти замовлення, ніж втратити.
+    console.error('BotID check failed:', error.name);
+    return false;
+  }
+}
 
 export async function POST(request) {
-  let data;
+  let body;
   try {
-    data = clean(await request.json());
+    body = await request.json();
   } catch {
-    return Response.json({ error: 'Invalid JSON' }, { status: 400 });
+    return reply(400, { error: 'invalid_json' });
   }
 
-  const errors = validate(data);
-  if (Object.keys(errors).length) {
-    return Response.json({ errors }, { status: 400 });
-  }
+  const order = clean(body);
+  const errors = validate(order);
+  if (Object.keys(errors).length) return reply(400, { error: 'validation', errors });
 
-  const { TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } = process.env;
-  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) {
+  // Приховане поле, яке люди не бачать. Ботові відповідаємо як зазвичай.
+  if (body.website) return reply(202, { ok: true });
+
+  if (await isRateLimited(request)) return reply(429, { error: 'rate_limited' });
+  if (await isBot()) return reply(403, { error: 'bot' });
+
+  if (!telegramConfigured()) {
     console.error('TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set');
-    return Response.json({ error: 'Not configured' }, { status: 500 });
+    return reply(500, { error: 'not_configured' });
   }
 
-  const text = [
-    'Нове замовлення',
-    '',
-    `Ім'я: ${data.name}`,
-    `Телефон: ${data.phone || 'не вказано'}`,
-    `Пошта: ${data.email || 'не вказано'}`,
-    '',
-    data.details,
-  ].join('\n');
+  const key = orderKey(order);
+  order.number = key.slice(0, 6).toUpperCase();
+  order.createdAt = new Date().toISOString();
 
   try {
-    const response = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) {
-      console.error('Telegram error:', response.status, await response.text());
-      return Response.json({ error: 'Telegram error' }, { status: 502 });
-    }
+    await send('orders', order, { idempotencyKey: key, retentionSeconds: 7 * 24 * 60 * 60 });
   } catch (error) {
-    console.error('Telegram request failed:', error.name);
-    return Response.json({ error: 'Telegram unavailable' }, { status: 502 });
+    console.error('Queue unavailable, sending directly:', error.name);
+    try {
+      await sendToTelegram(order);
+    } catch (telegramError) {
+      console.error('Telegram error', telegramError.message);
+      return reply(502, { error: 'delivery_failed' });
+    }
   }
-
-  return Response.json({ ok: true });
+  return reply(202, { ok: true, number: order.number });
 }
