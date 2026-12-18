@@ -46,7 +46,8 @@ React + Vite, серверні функції Vercel, повідомлення �
 
 1. Отримайте безкоштовний ключ Gemini: https://aistudio.google.com/apikey → Create API key.
 2. Vercel → Settings → Environment Variables: `AI_API_KEY` = цей ключ. Потім Redeploy.
-3. Необов'язково: `AI_MODEL` (за замовчуванням `gemini-3.8-flash`) і `AI_BASE_URL`, якщо хочете інший OpenAI-сумісний сервіс (Groq, OpenRouter, OpenAI).
+3. Ключ Kilo замість Gemini: `AI_API_KEY` = ключ Kilo, `AI_BASE_URL` = `https://api.kilo.ai/api/gateway`, `AI_MODEL` = `kilo-auto/free` (безкоштовно) або будь-яка модель зі списку https://api.kilo.ai/api/gateway/models.
+4. Необов'язково: `AI_MODEL` (за замовчуванням `gemini-3.8-flash`) і `AI_BASE_URL`, якщо хочете інший OpenAI-сумісний сервіс (Groq, OpenRouter, OpenAI).
 
 ### Вебхук: навіщо
 

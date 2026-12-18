@@ -1,7 +1,7 @@
 // Унікальний текст до прогнозу від ШІ: порада щодо погоди, побажання з компліментом, передбачення.
 // Працює з будь-яким OpenAI-сумісним API. За замовчуванням — Google Gemini (є безкоштовний рівень).
 //   AI_API_KEY   — ключ (для Gemini: https://aistudio.google.com/apikey)
-//   AI_BASE_URL  — необов'язково, за замовчуванням Gemini
+//   AI_BASE_URL  — необов'язково, за замовчуванням Gemini; Kilo: https://api.kilo.ai/api/gateway
 //   AI_MODEL     — необов'язково, за замовчуванням gemini-3.8-flash
 
 import { describe, escapeHtml } from './weather.js';
@@ -46,14 +46,17 @@ export async function generateExtras(city, data, { random = Math.random } = {}) 
   const body = {
     model: process.env.AI_MODEL || DEFAULT_MODEL,
     temperature: 1.1,
-    response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: SYSTEM },
       { role: 'user', content: `${weatherSummary(city, data)}\nТема для натхнення в побажанні й передбаченні: ${theme}.` },
     ],
   };
-  // Gemini 3 «думає» перед відповіддю; низький рівень — швидше відповідь.
-  if (base.includes('googleapis.com')) body.reasoning_effort = 'low';
+  // Ці параметри точно розуміє Gemini; інші сервіси (Kilo, OpenRouter) і безкоштовні моделі
+  // можуть їх відхилити, тому там покладаємося на інструкцію «відповідай JSON».
+  if (base.includes('googleapis.com')) {
+    body.response_format = { type: 'json_object' };
+    body.reasoning_effort = 'low'; // Gemini 3 «думає» перед відповіддю; low — швидше
+  }
 
   const response = await fetch(`${base}chat/completions`, {
     method: 'POST',
